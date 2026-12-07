@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+tests/
+.git/
+ocr_helper.ps1
+Dockerfile
+render.yaml
+.dockerignore
+DEPLOY_FREE.md
