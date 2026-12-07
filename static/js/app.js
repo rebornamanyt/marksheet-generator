@@ -415,6 +415,41 @@
     sel.value = String(state.selectedIndex);
   }
 
+  function fitMarksheetToScreen() {
+    const wrap = $("#bwSheetWrapper");
+    const sheet = $("#marksheetSheet");
+    if (!wrap || !sheet || wrap.classList.contains("hidden")) return;
+    const cs = getComputedStyle(wrap);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    const padB = parseFloat(cs.paddingBottom) || 0;
+    const availW = wrap.clientWidth - padL - padR;
+    if (availW <= 0) return;
+
+    const baseW = 680;
+    const scale = Math.min(1, availW / baseW);
+    sheet.style.width = `${baseW}px`;
+    sheet.style.transformOrigin = "top left";
+
+    if (scale < 1) {
+      sheet.style.position = "absolute";
+      sheet.style.top = `${padT}px`;
+      sheet.style.left = `${padL}px`;
+      sheet.style.margin = "0";
+      sheet.style.transform = `scale(${scale})`;
+      const scaledH = Math.ceil(sheet.scrollHeight * scale);
+      wrap.style.height = `${scaledH + padT + padB}px`;
+    } else {
+      sheet.style.position = "static";
+      sheet.style.top = "";
+      sheet.style.left = "";
+      sheet.style.margin = "0 auto";
+      sheet.style.transform = "none";
+      wrap.style.height = "auto";
+    }
+  }
+
   function renderPreview() {
     const wrap = $("#bwSheetWrapper");
     const empty = $("#emptyPreviewState");
@@ -427,6 +462,7 @@
     empty.classList.add("hidden");
     wrap.classList.remove("hidden");
     sheet.innerHTML = buildMarksheetHTML(state.students[state.selectedIndex]);
+    fitMarksheetToScreen();
   }
 
   function renderEditor() {
@@ -613,6 +649,9 @@
     $("#panel-upload").classList.toggle("active", step === "upload");
     $("#panel-edit").classList.toggle("active", step === "edit");
     $("#panel-preview").classList.toggle("active", step === "preview");
+    if (step === "preview") {
+      fitMarksheetToScreen();
+    }
   }
 
   function loadTesseractJs() {
@@ -1016,5 +1055,6 @@
 
   loadConfig();
   bindEvents();
+  window.addEventListener("resize", fitMarksheetToScreen);
   renderAll();
 })();
