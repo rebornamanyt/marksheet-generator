@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <title>MarkForge — School Marksheet Generator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="/static/img/default_logo.jpg" alt="School Logo" class="brand-logo" />
+        <div>
+          <h1 class="brand-title">Marksheet Generator</h1>
+          <p class="brand-sub">B&amp;W Automatic School Format</p>
+        </div>
+      </div>
+
+      <nav class="step-pills" aria-label="Steps">
+        <button type="button" class="step-pill active" data-step="upload">1. Upload</button>
+        <button type="button" class="step-pill" data-step="edit">2. Edit</button>
+        <button type="button" class="step-pill" data-step="preview">3. Marksheet</button>
+      </nav>
+
+      <button type="button" id="btnLoadSampleTop" class="btn btn-ghost btn-sm">Load Sample</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Upload & Simple Editor -->
+    <section class="panel-stack no-print">
+
+      <!-- STEP 1: UPLOAD -->
+      <section id="panel-upload" class="card step-panel active">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">Step 1</span>
+            <h2>Upload Marks Data</h2>
+          </div>
+          <span class="badge">PDF • Word • Excel • Photo</span>
+        </div>
+
+        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Upload file or paper photo">
+          <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.jpg,.jpeg,.png,.webp,.bmp" hidden />
+          <div class="drop-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <p class="drop-title">Tap or drop file / paper photo here</p>
+          <p class="drop-hint">Excel (.xlsx), Word (.docx), PDF, CSV, or Paper Image (.jpg / .png)</p>
+        </div>
+
+        <div id="uploadStatus" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+        <div id="ocrRawBox" class="ocr-box hidden">
+          <p class="field-label">Extracted Text from Photo (OCR)</p>
+          <pre id="ocrRawText"></pre>
+        </div>
+
+        <div class="divider-label"><span>OR PASTE DATA</span></div>
+
+        <div class="paste-box">
+          <textarea
+            id="pasteInput"
+            rows="4"
+            placeholder="Name: AAYUSHI GUPTA&#10;Folio: 687&#10;Std: VII&#10;Language: 17 19 65&#10;Literature: 15 16 66&#10;Mathematics: AB 20 53"
+          ></textarea>
+          <div class="paste-actions">
+            <button type="button" id="btnParsePaste" class="btn btn-primary">Generate Marksheet</button>
+            <button type="button" id="btnLoadSample" class="btn btn-secondary">Load Sample Data</button>
+          </div>
+        </div>
+
+        <div class="sample-downloads">
+          <span class="sample-label">Templates:</span>
+          <div class="sample-links">
+            <a href="/api/samples/xlsx" class="sample-link">Excel</a>
+            <a href="/api/samples/docx" class="sample-link">Word</a>
+            <a href="/api/samples/pdf" class="sample-link">PDF</a>
+            <a href="/api/samples/csv" class="sample-link">CSV</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: SIMPLE EDIT -->
+      <section id="panel-edit" class="card step-panel">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">Step 2</span>
+            <h2>Edit Details &amp; Marks</h2>
+          </div>
+          <button type="button" id="btnAddStudent" class="btn btn-secondary btn-sm">+ Add Student</button>
+        </div>
+
+        <details class="school-details">
+          <summary>School Header, Exam Term &amp; Logo</summary>
+          <div class="form-grid" style="margin-top:0.75rem;">
+            <div class="field col-span-2">
+              <label for="cfgSchoolName">School Name</label>
+              <input type="text" id="cfgSchoolName" value="{{ default_config.school_name }}" />
+            </div>
+            <div class="field col-span-2">
+              <label for="cfgSchoolAddress">Address</label>
+              <input type="text" id="cfgSchoolAddress" value="{{ default_config.school_address }}" />
+            </div>
+            <div class="field">
+              <label for="cfgAffiliation">Affiliation</label>
+              <input type="text" id="cfgAffiliation" value="{{ default_config.affiliation }}" />
+            </div>
+            <div class="field">
+              <label for="cfgExamTerm">Exam Term (Tests)</label>
+              <select id="cfgExamTerm">
+                <option value="half_yearly">Half Yearly (TEST-1 &amp; TEST-2)</option>
+                <option value="annual">Final / Annual (TEST-3 &amp; TEST-4)</option>
+              </select>
+            </div>
+            <div class="field col-span-2">
+              <label for="cfgExamTitle">Exam Title</label>
+              <input type="text" id="cfgExamTitle" value="{{ default_config.exam_title }}" />
+            </div>
+            <div class="field col-span-2">
+              <label for="cfgLogoUpload">Change Top-Left Logo (Optional)</label>
+              <div class="logo-row">
+                <input type="file" id="cfgLogoUpload" accept="image/*" />
+                <button type="button" id="btnResetLogo" class="btn btn-ghost btn-sm hidden">Reset Default Logo</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Clean Mode Toggle: Student-wise vs Subject-wise -->
+        <div class="edit-mode-bar">
+          <div class="mode-toggle" role="tablist" aria-label="Edit mode">
+            <button type="button" class="mode-btn active" data-edit-mode="student">Student-wise</button>
+            <button type="button" class="mode-btn" data-edit-mode="subject">Subject-wise</button>
+          </div>
+        </div>
+
+        <!-- Subject-wise Filter Controls (Persistent Pills, NO dropdown for sub-subjects) -->
+        <div id="subjectFilterBar" class="subject-filter-bar hidden">
+          <label class="field-label">Select Subject (stays selected)</label>
+          <div id="subjectGroupPills" class="subject-pills" role="tablist" aria-label="Subject selection">
+            <button type="button" class="subj-pill active" data-group="english">English</button>
+            <button type="button" class="subj-pill" data-group="hindi_sanskrit">Hindi</button>
+            <button type="button" class="subj-pill" data-group="mathematics">Maths</button>
+            <button type="button" class="subj-pill" data-group="science">Science</button>
+            <button type="button" class="subj-pill" data-group="social_studies">SST</button>
+            <button type="button" class="subj-pill" data-group="computer">Computer</button>
+            <button type="button" class="subj-pill" data-group="__manual_cocurr">GK / M.Sc</button>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="subjectStudentSearch">Search Student</label>
+              <input type="text" id="subjectStudentSearch" placeholder="Type student name or folio..." />
+            </div>
+            <div class="field">
+              <label for="classFilterSelect">Filter Class (Std)</label>
+              <select id="classFilterSelect">
+                <option value="">All Classes</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="studentEditorBody" class="student-editor-body">
+          <p class="empty-note">Upload a file/photo or click <strong>Load Sample</strong> to edit student marks.</p>
+        </div>
+      </section>
+    </section>
+
+    <!-- Right Column: Live B&W Marksheet Preview -->
+    <section id="panel-preview" class="preview-column step-panel">
+      <div class="card preview-toolbar no-print">
+        <div class="student-switcher">
+          <button type="button" id="btnPrevStudent" class="btn btn-ghost btn-icon" aria-label="Previous student">&lsaquo;</button>
+          <select id="studentSelect" aria-label="Select student">
+            <option value="">No student loaded</option>
+          </select>
+          <button type="button" id="btnNextStudent" class="btn btn-ghost btn-icon" aria-label="Next student">&rsaquo;</button>
+        </div>
+
+        <div class="export-actions">
+          <button type="button" id="btnDownloadCurrentPdf" class="btn btn-primary" disabled>Download PDF</button>
+          <button type="button" id="btnDownloadAllPdf" class="btn btn-emerald" disabled>Export All (<span id="exportCountBadge">0</span>)</button>
+          <button type="button" id="btnPrintSheet" class="btn btn-secondary" disabled>Print</button>
+        </div>
+      </div>
+
+      <div id="marksheetStage" class="marksheet-stage">
+        <div id="emptyPreviewState" class="empty-preview-card no-print">
+          <h3>Black &amp; White Marksheet Preview</h3>
+          <p>Upload an Excel, Word, PDF, or paper photo — or tap <strong>Load Sample</strong> to preview the exact school marksheet.</p>
+          <button type="button" id="btnEmptyLoadSample" class="btn btn-primary">Load Sample Marksheet</button>
+        </div>
+
+        <!-- Exact B&W Marksheet Preview -->
+        <div id="bwSheetWrapper" class="bw-sheet-scroll hidden">
+          <article id="marksheetSheet" class="bw-marksheet" aria-label="Black and White School Marksheet"></article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="mobile-bottom-nav no-print" aria-label="Mobile Navigation">
+    <button type="button" class="mob-nav-btn active" data-step="upload">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span>Upload</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-step="edit">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      <span>Edit</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-step="preview">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>Marksheet</span>
+    </button>
+  </nav>
+
+  <div id="printAllContainer" class="print-only" aria-hidden="true"></div>
+  <div id="toast" class="toast hidden" role="alert"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
