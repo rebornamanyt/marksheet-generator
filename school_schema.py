@@ -281,9 +281,14 @@ def compute_student_record(raw: dict[str, Any]) -> dict[str, Any]:
         skills = raw["skills"]
     else:
         skills = default_skills(eng_skill_grade, hin_skill_grade)
+    personal_eval_manual = bool(raw.get("personal_eval_manual"))
     personal_eval = raw.get("personal_eval") or default_personal_eval(marks_percent)
 
+    art_val = raw["art"] if ("art" in raw and raw["art"] is not None) else "A1"
+    supw_val = raw["supw"] if ("supw" in raw and raw["supw"] is not None) else "A1"
+
     return {
+        "roll": raw.get("roll", ""),
         "name": str(raw.get("name") or "").strip() or "STUDENT NAME",
         "folio": str(raw.get("folio") or "").strip(),
         "std": str(raw.get("std") or "").strip(),
@@ -292,8 +297,8 @@ def compute_student_record(raw: dict[str, Any]) -> dict[str, Any]:
         "father_name": str(raw.get("father_name") or "").strip(),
         "mother_name": str(raw.get("mother_name") or "").strip(),
         "gk": str(raw.get("gk") or "").strip(),
-        "art": str(raw.get("art") or "A1").strip(),
-        "supw": str(raw.get("supw") or "A1").strip(),
+        "art": str(art_val).strip(),
+        "supw": str(supw_val).strip(),
         "att": str(raw.get("att") or "").strip(),
         "msc": str(raw.get("msc") or "").strip(),
         "height": str(raw.get("height") or "").strip(),
@@ -308,4 +313,5 @@ def compute_student_record(raw: dict[str, Any]) -> dict[str, Any]:
         "skills": skills,
         "skills_manual": skills_manual,
         "personal_eval": personal_eval,
+        "personal_eval_manual": personal_eval_manual,
     }

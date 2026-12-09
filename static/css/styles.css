@@ -259,6 +259,7 @@ body {
 
 input[type="text"],
 input[type="number"],
+input[type="date"],
 select,
 textarea {
   width: 100%;
@@ -270,6 +271,7 @@ textarea {
   color: var(--text);
   font-family: inherit;
   font-size: 0.85rem;
+  color-scheme: dark;
 }
 
 textarea {
@@ -683,6 +685,403 @@ textarea:focus {
   border-right: 0;
 }
 
+/* =========================================================
+   TEACHER STARTING ADD STUDENT FORM
+   ========================================================= */
+.form-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-hover);
+  margin: 0.85rem 0 0.45rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.form-section-label:first-of-type {
+  margin-top: 0;
+}
+
+.form-grid-tight {
+  gap: 0.5rem;
+}
+
+.cocurr-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.form-details-box {
+  margin-top: 0.7rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.6rem 0.75rem;
+}
+
+.form-details-box summary {
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.pe-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.5rem;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.inline-check input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+
+.pe-quick-btns {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.pe-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.pe-form-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.pe-form-item label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.pe-form-item select {
+  min-height: 34px;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.8rem;
+}
+
+.remarks-input-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.form-submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.form-submit-row .btn-primary,
+.form-submit-row .btn-emerald {
+  flex: 1 1 140px;
+}
+
+.roster-bar {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.roster-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.roster-bar-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.roster-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.roster-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.28rem 0.65rem;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.roster-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* =========================================================
+   DEDICATED FULL-WIDTH MARKS ENTRY UI (Result Manager Style)
+   ========================================================= */
+.marks-workspace-panel {
+  min-width: 0;
+}
+
+.marks-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.marks-term-select {
+  width: auto !important;
+  min-height: 34px !important;
+  padding: 0.3rem 0.6rem !important;
+  font-size: 0.78rem !important;
+}
+
+.marks-tab-bar {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.marks-tab-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-muted);
+  border-radius: 8px;
+  padding: 0.48rem 0.85rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.marks-tab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.marks-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.7rem;
+}
+
+.marks-filter-inputs {
+  display: flex;
+  gap: 0.5rem;
+  flex: 1 1 280px;
+  max-width: 460px;
+}
+
+.marks-filter-inputs input {
+  flex: 1 1 auto;
+}
+
+.marks-filter-inputs select {
+  width: 135px;
+  flex-shrink: 0;
+}
+
+.marks-formula-note {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.marks-sheet-card {
+  overflow-x: auto;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.marks-grid-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+.marks-grid-table th,
+.marks-grid-table td {
+  padding: 0.38rem 0.42rem;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid rgba(148, 163, 184, 0.1);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.marks-grid-table th {
+  background: #1a2640;
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.marks-grid-table th.left,
+.marks-grid-table td.left {
+  text-align: left;
+}
+
+.marks-grid-table td.sticky-name,
+.marks-grid-table th.sticky-name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  text-align: left;
+  min-width: 150px;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.marks-grid-table th.sticky-name {
+  background: #1a2640;
+  z-index: 4;
+}
+
+.marks-grid-table td.sticky-name {
+  background: var(--surface-elevated);
+  font-weight: 600;
+  box-shadow: 2px 0 6px rgba(0, 0, 0, 0.25);
+}
+
+.marks-grid-table tr:hover td {
+  background: rgba(99, 102, 241, 0.06);
+}
+
+.marks-grid-table tr:hover td.sticky-name {
+  background: #1d2942;
+}
+
+input.mk {
+  width: 52px;
+  min-height: 32px;
+  padding: 0.22rem 0.25rem;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+input.mk:focus {
+  border-color: var(--accent-hover);
+  background: #0c1426;
+}
+
+input.mk.bad {
+  border-color: var(--rose) !important;
+  background: rgba(244, 63, 94, 0.2) !important;
+}
+
+.marks-grid-table select.mk-sel {
+  width: 68px;
+  min-height: 32px;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.78rem;
+}
+
+.marks-grid-table input.mk-txt {
+  width: 96px;
+  min-height: 32px;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.78rem;
+}
+
+.marks-grid-table input.mk-wide {
+  width: 190px;
+  min-height: 32px;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.78rem;
+}
+
+.val-cell {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.tot-cell {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.grade-cell {
+  font-weight: 700;
+  color: #a5b4fc;
+}
+
+.status-ok { color: var(--emerald); font-weight: 700; }
+.status-np { color: var(--rose); font-weight: 700; }
+
+.merit-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.merit-stat-card {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.8rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.merit-stat-card b {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.25rem;
+  color: var(--text);
+}
+
+.merit-section-title {
+  margin: 0.85rem 0 0.45rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
 /* Mobile Bottom Nav */
 .mobile-bottom-nav {
   position: fixed;
@@ -691,7 +1090,7 @@ textarea:focus {
   right: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: rgba(7, 11, 20, 0.95);
   border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom, 0);
@@ -745,6 +1144,13 @@ textarea:focus {
     grid-template-columns: minmax(380px, 0.82fr) minmax(0, 1.18fr);
     align-items: start;
     gap: 1.25rem;
+  }
+  .workspace.is-marks-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace.is-marks-step #panelStackLeft,
+  .workspace.is-marks-step #panel-preview {
+    display: none !important;
   }
   .preview-column.step-panel {
     display: block;

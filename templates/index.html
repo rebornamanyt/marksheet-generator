@@ -19,82 +19,262 @@
       </div>
 
       <nav class="step-pills" aria-label="Steps">
-        <button type="button" class="step-pill active" data-step="upload">1. Upload</button>
-        <button type="button" class="step-pill" data-step="edit">2. Edit</button>
-        <button type="button" class="step-pill" data-step="preview">3. Marksheet</button>
+        <button type="button" class="step-pill active" data-step="upload">1. Add &amp; Upload</button>
+        <button type="button" class="step-pill" data-step="marks">2. Marks Entry</button>
+        <button type="button" class="step-pill" data-step="edit">3. Edit Student</button>
+        <button type="button" class="step-pill" data-step="preview">4. Marksheet</button>
       </nav>
 
       <button type="button" id="btnLoadSampleTop" class="btn btn-ghost btn-sm">Load Sample</button>
     </div>
   </header>
 
-  <main class="workspace">
-    <!-- Left Column: Upload & Simple Editor -->
-    <section class="panel-stack no-print">
+  <main id="workspaceRoot" class="workspace">
+    <!-- Left Column: Starting Student Form / Upload & Individual Student Editor -->
+    <section id="panelStackLeft" class="panel-stack no-print">
 
-      <!-- STEP 1: UPLOAD -->
-      <section id="panel-upload" class="card step-panel active">
-        <div class="card-head">
-          <div>
-            <span class="eyebrow">Step 1</span>
-            <h2>Upload Marks Data</h2>
+      <!-- STEP 1: TEACHER ADD STUDENT FORM + UPLOAD -->
+      <section id="panel-upload" class="step-panel active">
+        <!-- 1A. Teacher Student Details Form (Result Card Fields) -->
+        <div class="card teacher-form-card">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">Step 1 &bull; Teacher Entry</span>
+              <h2>Add Student Details</h2>
+            </div>
+            <span class="badge" id="rosterCountBadge">0 Students</span>
           </div>
-          <span class="badge">PDF • Word • Excel • Photo</span>
-        </div>
 
-        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Upload file or paper photo">
-          <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.jpg,.jpeg,.png,.webp,.bmp" hidden />
-          <div class="drop-icon" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
+          <form id="teacherAddForm" autocomplete="off">
+            <div class="form-section-label">Student Result Header</div>
+            <div class="form-grid form-grid-tight">
+              <div class="field col-span-2">
+                <label for="addName">Student Name *</label>
+                <input type="text" id="addName" placeholder="e.g. AAYUSHI GUPTA" required />
+              </div>
+              <div class="field">
+                <label for="addRoll">Roll No.</label>
+                <input type="number" id="addRoll" min="1" placeholder="1" />
+              </div>
+              <div class="field">
+                <label for="addFolio">Folio No.</label>
+                <input type="text" id="addFolio" placeholder="e.g. 687" />
+              </div>
+              <div class="field">
+                <label for="addStd">Class (Std)</label>
+                <input type="text" id="addStd" list="stdOptions" placeholder="e.g. VII" value="VII" />
+                <datalist id="stdOptions">
+                  <option value="I"></option><option value="II"></option><option value="III"></option>
+                  <option value="IV"></option><option value="V"></option><option value="VI"></option>
+                  <option value="VII"></option><option value="VIII"></option><option value="IX"></option>
+                  <option value="X"></option>
+                </datalist>
+              </div>
+              <div class="field">
+                <label for="addHouse">House</label>
+                <input type="text" id="addHouse" list="houseOptions" placeholder="e.g. JORDAN" />
+                <datalist id="houseOptions">
+                  <option value="JORDAN"></option>
+                  <option value="BRADMAN"></option>
+                  <option value="LEWIS"></option>
+                  <option value="FRAZIER"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <div class="form-section-label">Parents, Bio &amp; Attendance</div>
+            <div class="form-grid form-grid-tight">
+              <div class="field">
+                <label for="addFather">Father's Name</label>
+                <input type="text" id="addFather" placeholder="e.g. UMESH KUMAR SAH" />
+              </div>
+              <div class="field">
+                <label for="addMother">Mother's Name</label>
+                <input type="text" id="addMother" placeholder="e.g. PRITY GUPTA" />
+              </div>
+              <div class="field">
+                <label for="addDob">Date of Birth (DOB)</label>
+                <input type="date" id="addDob" />
+              </div>
+              <div class="field">
+                <label for="addAtt">Attendance (ATT)</label>
+                <input type="text" id="addAtt" placeholder="e.g. 88/103" />
+              </div>
+              <div class="field">
+                <label for="addHeight">Height (cm)</label>
+                <input type="text" id="addHeight" placeholder="e.g. 152" />
+              </div>
+              <div class="field">
+                <label for="addWeight">Weight (kg)</label>
+                <input type="text" id="addWeight" placeholder="e.g. 42" />
+              </div>
+            </div>
+
+            <div class="form-section-label">Co-Scholastic Grades</div>
+            <div class="cocurr-grid">
+              <div class="field">
+                <label for="addGk">GK</label>
+                <select id="addGk">
+                  <option value="">—</option>
+                  <option value="A1">A1</option><option value="A2">A2</option>
+                  <option value="B1">B1</option><option value="B2">B2</option>
+                  <option value="C1">C1</option><option value="C2">C2</option>
+                  <option value="D">D</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="addArt">ART</label>
+                <select id="addArt">
+                  <option value="">—</option>
+                  <option value="A1" selected>A1</option><option value="A2">A2</option>
+                  <option value="B1">B1</option><option value="B2">B2</option>
+                  <option value="C1">C1</option><option value="C2">C2</option>
+                  <option value="D">D</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="addSupw">SUPW</label>
+                <select id="addSupw">
+                  <option value="">—</option>
+                  <option value="A1" selected>A1</option><option value="A2">A2</option>
+                  <option value="B1">B1</option><option value="B2">B2</option>
+                  <option value="C1">C1</option><option value="C2">C2</option>
+                  <option value="D">D</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="addMsc">M.SC</label>
+                <select id="addMsc">
+                  <option value="">—</option>
+                  <option value="A1">A1</option><option value="A2">A2</option>
+                  <option value="B1">B1</option><option value="B2">B2</option>
+                  <option value="C1">C1</option><option value="C2">C2</option>
+                  <option value="D">D</option>
+                </select>
+              </div>
+            </div>
+
+            <details class="form-details-box" id="addPeDetails">
+              <summary>Personal Evaluation (10 Traits — &check; / &check;&check; / &check;&check;&check;)</summary>
+              <div class="pe-toolbar">
+                <label class="inline-check"><input type="checkbox" id="addPeAuto" checked /> Auto from Marks %</label>
+                <div class="pe-quick-btns">
+                  <button type="button" class="btn btn-ghost btn-sm" data-pe-preset="3">All &check;&check;&check;</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-pe-preset="2">All &check;&check;</button>
+                </div>
+              </div>
+              <div id="addPeGrid" class="pe-form-grid"></div>
+            </details>
+
+            <details class="form-details-box" id="addSkillsDetails">
+              <summary>Skills Grades — English &amp; Hindi (Auto or Manual)</summary>
+              <div class="pe-toolbar">
+                <label class="inline-check"><input type="checkbox" id="addSkillsAuto" checked /> Auto-Sync from English &amp; Hindi Marks</label>
+              </div>
+              <div id="addSkillsGrid"></div>
+            </details>
+
+            <details class="form-details-box" id="addQuickMarksDetails">
+              <summary>Subject Marks (Optional — or enter later in Marks Entry)</summary>
+              <div id="addQuickMarksBody" style="margin-top:0.5rem;"></div>
+            </details>
+
+            <div class="form-grid" style="margin-top:0.65rem;">
+              <div class="field col-span-2">
+                <label for="addRemarks">Teacher Remarks (Optional — auto-filled if blank)</label>
+                <div class="remarks-input-row">
+                  <input type="text" id="addRemarks" placeholder="e.g. Keep it up! Continue to improve." />
+                  <button type="button" id="btnAddSuggestRemark" class="btn btn-ghost btn-sm">Suggest</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-submit-row">
+              <button type="submit" id="btnFormAddStudent" class="btn btn-primary">+ Add Student</button>
+              <button type="button" id="btnFormAddAndMarks" class="btn btn-emerald">Add &amp; Enter Marks &rarr;</button>
+              <button type="button" id="btnFormReset" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
+          </form>
+
+          <div id="addedRosterBar" class="roster-bar hidden">
+            <div class="roster-bar-head">
+              <span class="field-label" style="margin:0;">Student Roster (<span id="rosterBarCount">0</span>)</span>
+              <div class="roster-bar-actions">
+                <button type="button" id="btnGoMarksFromRoster" class="btn btn-secondary btn-sm">Enter Marks &rarr;</button>
+                <button type="button" id="btnClearAllStudents" class="btn btn-ghost btn-sm">Clear All</button>
+              </div>
+            </div>
+            <div id="addedRosterChips" class="roster-chips"></div>
           </div>
-          <p class="drop-title">Tap or drop file / paper photo here</p>
-          <p class="drop-hint">Excel (.xlsx), Word (.docx), PDF, CSV, or Paper Image (.jpg / .png)</p>
         </div>
 
-        <div id="uploadStatus" class="status-banner hidden" role="status" aria-live="polite"></div>
-
-        <div id="ocrRawBox" class="ocr-box hidden">
-          <p class="field-label">Extracted Text from Photo (OCR)</p>
-          <pre id="ocrRawText"></pre>
-        </div>
-
-        <div class="divider-label"><span>OR PASTE DATA</span></div>
-
-        <div class="paste-box">
-          <textarea
-            id="pasteInput"
-            rows="4"
-            placeholder="Name: AAYUSHI GUPTA&#10;Folio: 687&#10;Std: VII&#10;Language: 17 19 65&#10;Literature: 15 16 66&#10;Mathematics: AB 20 53"
-          ></textarea>
-          <div class="paste-actions">
-            <button type="button" id="btnParsePaste" class="btn btn-primary">Generate Marksheet</button>
-            <button type="button" id="btnLoadSample" class="btn btn-secondary">Load Sample Data</button>
+        <!-- 1B. Upload File / Paper Photo / Sample -->
+        <div class="card" style="margin-top:1rem;">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">Or Import Bulk Data</span>
+              <h2>Upload Sheet / Photo</h2>
+            </div>
+            <span class="badge">PDF &bull; Word &bull; Excel &bull; Photo</span>
           </div>
-        </div>
 
-        <div class="sample-downloads">
-          <span class="sample-label">Templates:</span>
-          <div class="sample-links">
-            <a href="/api/samples/xlsx" class="sample-link">Excel</a>
-            <a href="/api/samples/docx" class="sample-link">Word</a>
-            <a href="/api/samples/pdf" class="sample-link">PDF</a>
-            <a href="/api/samples/csv" class="sample-link">CSV</a>
+          <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Upload file or paper photo">
+            <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.jpg,.jpeg,.png,.webp,.bmp" hidden />
+            <div class="drop-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <p class="drop-title">Tap or drop file / paper photo here</p>
+            <p class="drop-hint">Excel (.xlsx), Word (.docx), PDF, CSV, or Paper Image (.jpg / .png)</p>
+          </div>
+
+          <div id="uploadStatus" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+          <div id="ocrRawBox" class="ocr-box hidden">
+            <p class="field-label">Extracted Text from Photo (OCR)</p>
+            <pre id="ocrRawText"></pre>
+          </div>
+
+          <div class="divider-label"><span>OR PASTE DATA</span></div>
+
+          <div class="paste-box">
+            <textarea
+              id="pasteInput"
+              rows="4"
+              placeholder="Name: AAYUSHI GUPTA&#10;Folio: 687&#10;Std: VII&#10;Language: 17 19 65&#10;Literature: 15 16 66&#10;Mathematics: AB 20 53"
+            ></textarea>
+            <div class="paste-actions">
+              <button type="button" id="btnParsePaste" class="btn btn-primary">Generate Marksheet</button>
+              <button type="button" id="btnLoadSample" class="btn btn-secondary">Load Sample Data</button>
+            </div>
+          </div>
+
+          <div class="sample-downloads">
+            <span class="sample-label">Templates:</span>
+            <div class="sample-links">
+              <a href="/api/samples/xlsx" class="sample-link">Excel</a>
+              <a href="/api/samples/docx" class="sample-link">Word</a>
+              <a href="/api/samples/pdf" class="sample-link">PDF</a>
+              <a href="/api/samples/csv" class="sample-link">CSV</a>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- STEP 2: SIMPLE EDIT -->
+      <!-- STEP 3: INDIVIDUAL STUDENT EDITOR -->
       <section id="panel-edit" class="card step-panel">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Step 2</span>
+            <span class="eyebrow">Step 3</span>
             <h2>Edit Details &amp; Marks</h2>
           </div>
-          <button type="button" id="btnAddStudent" class="btn btn-secondary btn-sm">+ Add Student</button>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <button type="button" id="btnOpenMarksSheet" class="btn btn-secondary btn-sm">Marks Sheet Grid</button>
+            <button type="button" id="btnAddStudent" class="btn btn-primary btn-sm">+ Add Student</button>
+          </div>
         </div>
 
         <details class="school-details">
@@ -168,9 +348,51 @@
         </div>
 
         <div id="studentEditorBody" class="student-editor-body">
-          <p class="empty-note">Upload a file/photo or click <strong>Load Sample</strong> to edit student marks.</p>
+          <p class="empty-note">Add a student using the form or upload a file to edit details &amp; marks.</p>
         </div>
       </section>
+    </section>
+
+    <!-- DEDICATED FULL-WIDTH STEP 2: MARKS ENTRY SPREADSHEET UI (Result Manager Style) -->
+    <section id="panel-marks" class="card step-panel marks-workspace-panel no-print">
+      <div class="card-head">
+        <div>
+          <span class="eyebrow">Step 2 &bull; Spreadsheet Entry</span>
+          <h2>Marks Entry &amp; Class Register</h2>
+        </div>
+        <div class="marks-head-actions">
+          <select id="marksExamTermQuick" class="marks-term-select" aria-label="Exam Term">
+            <option value="half_yearly">Half Yearly (TEST-1 &amp; TEST-2)</option>
+            <option value="annual">Final / Annual (TEST-3 &amp; TEST-4)</option>
+          </select>
+          <button type="button" id="btnMarksAddStudent" class="btn btn-secondary btn-sm">+ Add Student</button>
+          <button type="button" id="btnMarksGoPreview" class="btn btn-primary btn-sm">View Marksheets &rarr;</button>
+        </div>
+      </div>
+
+      <div id="marksTabPills" class="marks-tab-bar" role="tablist" aria-label="Marks Entry Subject Tabs">
+        <button type="button" class="marks-tab-btn active" data-marks-tab="english">ENGLISH</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="hindi_sanskrit">HINDI &amp; SANSKRIT</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="mathematics">MATHEMATICS</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="science">SCIENCE</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="social_studies">SOCIAL STUDIES</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="computer">COMPUTER</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="cocurr">GK / ART / SUPW / ATT</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="skills_pe">SKILLS &amp; EVAL</button>
+        <button type="button" class="marks-tab-btn" data-marks-tab="merit">MERIT LIST</button>
+      </div>
+
+      <div class="marks-filter-bar">
+        <div class="marks-filter-inputs">
+          <input type="text" id="marksSearchInput" placeholder="Search student name or folio..." />
+          <select id="marksClassFilter" aria-label="Filter by Class">
+            <option value="">All Classes</option>
+          </select>
+        </div>
+        <p id="marksFormulaNote" class="marks-formula-note"></p>
+      </div>
+
+      <div id="marksGridContainer" class="marks-grid-container"></div>
     </section>
 
     <!-- Right Column: Live B&W Marksheet Preview -->
@@ -194,7 +416,7 @@
       <div id="marksheetStage" class="marksheet-stage">
         <div id="emptyPreviewState" class="empty-preview-card no-print">
           <h3>Black &amp; White Marksheet Preview</h3>
-          <p>Upload an Excel, Word, PDF, or paper photo — or tap <strong>Load Sample</strong> to preview the exact school marksheet.</p>
+          <p>Add a student with the form, upload an Excel/Word/PDF/photo — or tap <strong>Load Sample</strong> to preview the exact school marksheet.</p>
           <button type="button" id="btnEmptyLoadSample" class="btn btn-primary">Load Sample Marksheet</button>
         </div>
 
@@ -209,8 +431,12 @@
   <!-- Mobile Bottom Nav -->
   <nav class="mobile-bottom-nav no-print" aria-label="Mobile Navigation">
     <button type="button" class="mob-nav-btn active" data-step="upload">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <span>Upload</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+      <span>Add</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-step="marks">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+      <span>Marks</span>
     </button>
     <button type="button" class="mob-nav-btn" data-step="edit">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>

@@ -4,6 +4,7 @@
   "use strict";
 
   const STORAGE_KEY = "bhs_marksheet_cfg_v1";
+  const STUDENTS_STORAGE_KEY = "bhs_marksheet_students_v1";
 
   const SUBJECT_GROUPS = [
     {
@@ -62,6 +63,13 @@
     "Respectfulness", "Personal Hygiene", "Neatness", "Regularity", "Co-operative",
     "Perseverance", "Application", "Personality", "Extra Cur. act.", "Conduct",
   ];
+  const GRADES_LIST = ["", "A1", "A2", "B1", "B2", "C1", "C2", "D", "E"];
+  const TICKS_LIST = [
+    [0, "—"],
+    [1, "✓"],
+    [2, "✓✓"],
+    [3, "✓✓✓"],
+  ];
 
   const state = {
     students: [],
@@ -69,8 +77,12 @@
     activeStep: "upload",
     editMode: "student", // "student" | "subject"
     selectedGroup: localStorage.getItem("bhs_selected_group") || "english",
+    marksTab: localStorage.getItem("bhs_marks_tab") || "english",
+    marksSearchQuery: "",
+    marksClassFilter: "",
     selectedClassFilter: "",
     subjectSearchQuery: "",
+    clearRosterArmed: false,
     config: {
       school_name: "THE BISHOP'S HERITAGE SCHOOL",
       school_address: "ANANDPUR, BIHTA, PATNA- 801103",
@@ -93,6 +105,32 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function formatDobForSheet(val) {
+    const s = String(val ?? "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      const [y, m, d] = s.split("-");
+      return `${d}/${m}/${y}`;
+    }
+    return s;
+  }
+
+  function createBlankMarks() {
+    const m = {};
+    for (const grp of SUBJECT_GROUPS) {
+      for (const sub of grp.subjects) m[sub.key] = { t1: "", t2: "", final: "" };
+    }
+    return m;
+  }
+
+  function suggestRemarkForStudent(name, pct) {
+    const first = String(name || "").trim().split(/\s+/)[0];
+    if (pct >= 90) return first ? `Outstanding ${first}! Keep shining.` : "Outstanding performance! Keep shining.";
+    if (pct >= 75) return "Keep it up! Continue to improve.";
+    if (pct >= 60) return "Good effort. Can do even better.";
+    if (pct >= 35) return "Needs more regular practice and focus.";
+    return "Requires extra attention and improvement.";
   }
 
   function showToast(msg) {
@@ -146,7 +184,7 @@
       const rows = [];
       const subTotals = [];
       for (const sub of grp.subjects) {
-        const entry = marksMap[sub.key] || { t1: 0, t2: 0, final: 0 };
+        const entry = marksMap[sub.key] || { t1: "", t2: "", final: "" };
         const [t1v, t1ab] = parseMarkToken(entry.t1);
         const [t2v, t2ab] = parseMarkToken(entry.t2);
         const [fv, fab] = parseMarkToken(entry.final);
@@ -193,12 +231,16 @@
       : SKILLS_ROWS.map((skill) => ({ skill, english: engSkillGrade, hindi: hinSkillGrade }));
 
     const ticks = marksPercent >= 75 ? 3 : 2;
-    const personalEval = raw.personal_eval && raw.personal_eval.length
+    const peManual = Boolean(raw.personal_eval_manual) || (Boolean(raw.personal_eval?.length) && raw.personal_eval_manual !== false);
+    const personalEval = peManual && raw.personal_eval && raw.personal_eval.length
       ? raw.personal_eval
       : PERSONAL_EVAL_ROWS.map((trait) => ({ trait, ticks }));
 
     return {
       ...raw,
+      roll: raw.roll ?? "",
+      art: raw.art !== undefined ? raw.art : "A1",
+      supw: raw.supw !== undefined ? raw.supw : "A1",
       groups,
       marks_percent: marksPercent,
       overall_grade: overallGrade,
@@ -207,6 +249,7 @@
       skills,
       skills_manual: skillsManual,
       personal_eval: personalEval,
+      personal_eval_manual: Boolean(peManual && raw.personal_eval && raw.personal_eval.length),
     };
   }
 
@@ -226,6 +269,27 @@
   function saveConfig() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
+    } catch (_) {}
+  }
+
+  function saveStudents() {
+    try {
+      localStorage.setItem(
+        STUDENTS_STORAGE_KEY,
+        JSON.stringify({ students: state.students, selectedIndex: state.selectedIndex })
+      );
+    } catch (_) {}
+  }
+
+  function loadStudents() {
+    try {
+      const raw = localStorage.getItem(STUDENTS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.students) && parsed.students.length) {
+        state.students = parsed.students;
+        state.selectedIndex = Number(parsed.selectedIndex) || 0;
+      }
     } catch (_) {}
   }
 
@@ -375,23 +439,67 @@
     if (state.selectedIndex >= state.students.length) {
       state.selectedIndex = Math.max(0, state.students.length - 1);
     }
+    saveStudents();
     renderClassFilterOptions();
+    renderAddedRosterBar();
     renderSelector();
     renderEditor();
+    if (state.activeStep === "marks") {
+      renderMarksWorkspace();
+    }
     renderPreview();
   }
 
+  function renderAddedRosterBar() {
+    const count = state.students.length;
+    const badge = $("#rosterCountBadge");
+    if (badge) badge.textContent = `${count} Student${count === 1 ? "" : "s"}`;
+    const bar = $("#addedRosterBar");
+    if (!bar) return;
+    if (!count) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    const cntEl = $("#rosterBarCount");
+    if (cntEl) cntEl.textContent = String(count);
+    const chipsEl = $("#addedRosterChips");
+    if (chipsEl) {
+      chipsEl.innerHTML = state.students
+        .map(
+          (s, i) => `<button type="button" class="roster-chip${i === state.selectedIndex ? " active" : ""}" data-roster-idx="${i}">${esc(s.folio || s.roll || i + 1)} &middot; ${esc(s.name)} (${esc(s.std || "–")})</button>`
+        )
+        .join("");
+    }
+    const rollIn = $("#addRoll");
+    if (rollIn && document.activeElement !== rollIn && !rollIn.value) {
+      rollIn.value = String(count + 1);
+    }
+  }
+
   function renderClassFilterOptions() {
-    const sel = $("#classFilterSelect");
-    if (!sel) return;
     const classes = Array.from(new Set(state.students.map((s) => (s.std || "").trim()).filter(Boolean))).sort();
-    sel.innerHTML = `<option value="">All Classes</option>` +
-      classes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-    if (classes.includes(state.selectedClassFilter)) {
-      sel.value = state.selectedClassFilter;
-    } else {
-      state.selectedClassFilter = "";
-      sel.value = "";
+    const sel = $("#classFilterSelect");
+    if (sel) {
+      sel.innerHTML = `<option value="">All Classes</option>` +
+        classes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      if (classes.includes(state.selectedClassFilter)) {
+        sel.value = state.selectedClassFilter;
+      } else {
+        state.selectedClassFilter = "";
+        sel.value = "";
+      }
+    }
+    const msel = $("#marksClassFilter");
+    if (msel) {
+      msel.innerHTML = `<option value="">All Classes</option>` +
+        classes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      if (classes.includes(state.marksClassFilter)) {
+        msel.value = state.marksClassFilter;
+      } else {
+        state.marksClassFilter = "";
+        msel.value = "";
+      }
     }
   }
 
@@ -465,6 +573,504 @@
     fitMarksheetToScreen();
   }
 
+  /* =========================================================
+     STARTING TEACHER STUDENT ENTRY FORM
+     ========================================================= */
+  function initAddStudentForm() {
+    const peGrid = $("#addPeGrid");
+    if (peGrid) {
+      peGrid.innerHTML = PERSONAL_EVAL_ROWS.map(
+        (trait, i) => `
+          <div class="pe-form-item">
+            <label for="addPe_${i}">${esc(trait)}</label>
+            <select id="addPe_${i}" class="add-pe-sel" data-pe-idx="${i}">
+              ${TICKS_LIST.map(([v, lbl]) => `<option value="${v}"${v === 3 ? " selected" : ""}>${lbl}</option>`).join("")}
+            </select>
+          </div>`
+      ).join("");
+    }
+
+    const skGrid = $("#addSkillsGrid");
+    if (skGrid) {
+      const gradeOpts = GRADES_LIST.map((g) => `<option value="${g}"${g === "A2" ? " selected" : ""}>${g || "—"}</option>`).join("");
+      skGrid.innerHTML = `
+        <table class="marks-edit-table">
+          <thead><tr><th>Skill</th><th>English</th><th>Hindi</th></tr></thead>
+          <tbody>
+            ${SKILLS_ROWS.map(
+              (sk, i) => `
+                <tr>
+                  <td>${esc(sk)}</td>
+                  <td><select class="add-sk-sel" data-sk-idx="${i}" data-lang="english">${gradeOpts}</select></td>
+                  <td><select class="add-sk-sel" data-sk-idx="${i}" data-lang="hindi">${gradeOpts}</select></td>
+                </tr>`
+            ).join("")}
+          </tbody>
+        </table>`;
+    }
+
+    renderAddQuickMarksTable();
+    const rollIn = $("#addRoll");
+    if (rollIn) rollIn.value = String(state.students.length + 1);
+  }
+
+  function renderAddQuickMarksTable() {
+    const body = $("#addQuickMarksBody");
+    if (!body) return;
+    const t1Lbl = state.config.test1_label || "TEST-1";
+    const t2Lbl = state.config.test2_label || "TEST-2";
+    const rows = [];
+    for (const grp of SUBJECT_GROUPS) {
+      for (const sub of grp.subjects) {
+        rows.push(`
+          <tr>
+            <td>${esc(sub.label)}</td>
+            <td><input type="text" inputmode="decimal" class="add-qm-in" data-sub="${sub.key}" data-part="t1" placeholder="20" /></td>
+            <td><input type="text" inputmode="decimal" class="add-qm-in" data-sub="${sub.key}" data-part="t2" placeholder="20" /></td>
+            <td><input type="text" inputmode="decimal" class="add-qm-in" data-sub="${sub.key}" data-part="final" placeholder="80" /></td>
+          </tr>`);
+      }
+    }
+    body.innerHTML = `
+      <table class="marks-edit-table">
+        <thead><tr><th>Subject</th><th>${esc(t1Lbl)}</th><th>${esc(t2Lbl)}</th><th>Final</th></tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table>`;
+  }
+
+  function collectStudentFromAddForm() {
+    const name = ($("#addName")?.value || "").trim().toUpperCase();
+    if (!name) {
+      showToast("Please enter Student Name first.");
+      $("#addName")?.focus();
+      return null;
+    }
+
+    const marks = createBlankMarks();
+    $$(".add-qm-in").forEach((inp) => {
+      const val = inp.value.trim();
+      if (val !== "") {
+        marks[inp.dataset.sub][inp.dataset.part] = /^ab$/i.test(val) ? "AB" : val;
+      }
+    });
+
+    const peAuto = $("#addPeAuto")?.checked ?? true;
+    const personalEval = PERSONAL_EVAL_ROWS.map((trait, i) => {
+      const sel = $(`#addPe_${i}`);
+      return { trait, ticks: Number(sel?.value ?? 2) };
+    });
+
+    const skillsAuto = $("#addSkillsAuto")?.checked ?? true;
+    const skills = SKILLS_ROWS.map((skill, i) => {
+      const eSel = $(`.add-sk-sel[data-sk-idx="${i}"][data-lang="english"]`);
+      const hSel = $(`.add-sk-sel[data-sk-idx="${i}"][data-lang="hindi"]`);
+      return { skill, english: eSel?.value || "A2", hindi: hSel?.value || "A2" };
+    });
+
+    const rollRaw = ($("#addRoll")?.value || "").trim();
+    const rawStudent = {
+      roll: rollRaw ? Number(rollRaw) : state.students.length + 1,
+      name,
+      folio: ($("#addFolio")?.value || "").trim(),
+      std: ($("#addStd")?.value || "").trim().toUpperCase(),
+      house: ($("#addHouse")?.value || "").trim().toUpperCase(),
+      father_name: ($("#addFather")?.value || "").trim().toUpperCase(),
+      mother_name: ($("#addMother")?.value || "").trim().toUpperCase(),
+      dob: formatDobForSheet($("#addDob")?.value || ""),
+      att: ($("#addAtt")?.value || "").trim(),
+      height: ($("#addHeight")?.value || "").trim(),
+      weight: ($("#addWeight")?.value || "").trim(),
+      gk: ($("#addGk")?.value || "").trim(),
+      art: $("#addArt")?.value ?? "A1",
+      supw: $("#addSupw")?.value ?? "A1",
+      msc: ($("#addMsc")?.value || "").trim(),
+      remarks: ($("#addRemarks")?.value || "").trim(),
+      marks,
+      skills_manual: !skillsAuto,
+      skills,
+      personal_eval_manual: !peAuto,
+      personal_eval: personalEval,
+    };
+
+    return recomputeStudent(rawStudent);
+  }
+
+  function resetAddStudentForm(keepStd = true) {
+    const prevStd = $("#addStd")?.value || "VII";
+    $("#teacherAddForm")?.reset();
+    if (keepStd && $("#addStd")) $("#addStd").value = prevStd;
+    if ($("#addArt")) $("#addArt").value = "A1";
+    if ($("#addSupw")) $("#addSupw").value = "A1";
+    if ($("#addPeAuto")) $("#addPeAuto").checked = true;
+    if ($("#addSkillsAuto")) $("#addSkillsAuto").checked = true;
+    $$(".add-pe-sel").forEach((s) => (s.value = "3"));
+    $$(".add-sk-sel").forEach((s) => (s.value = "A2"));
+    $$(".add-qm-in").forEach((inp) => (inp.value = ""));
+    if ($("#addRoll")) $("#addRoll").value = String(state.students.length + 1);
+  }
+
+  /* =========================================================
+     DEDICATED FULL-WIDTH MARKS ENTRY UI (Result Manager Style)
+     ========================================================= */
+  function validateMarkValue(rawVal, max) {
+    const s = String(rawVal ?? "").trim();
+    if (s === "") return { valid: true, store: "" };
+    if (/^ab$/i.test(s)) return { valid: true, store: "AB" };
+    const n = Number(s);
+    if (!Number.isFinite(n) || n < 0 || n > max) return { valid: false, store: s };
+    return { valid: true, store: n };
+  }
+
+  function getFilteredStudentsForMarks() {
+    const cls = state.marksClassFilter || "";
+    const q = (state.marksSearchQuery || "").trim().toLowerCase();
+    return state.students
+      .map((stu, idx) => ({ stu, idx }))
+      .filter(({ stu }) => {
+        if (cls && (stu.std || "").trim() !== cls) return false;
+        if (!q) return true;
+        return (
+          (stu.name || "").toLowerCase().includes(q) ||
+          String(stu.folio || "").toLowerCase().includes(q) ||
+          String(stu.roll || "").toLowerCase().includes(q)
+        );
+      });
+  }
+
+  function renderMarksWorkspace() {
+    const container = $("#marksGridContainer");
+    if (!container) return;
+
+    const termSel = $("#marksExamTermQuick");
+    if (termSel) termSel.value = state.config.exam_term || "half_yearly";
+
+    const activeTab = state.marksTab || "english";
+    $$(".marks-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.marksTab === activeTab));
+
+    const t1Lbl = state.config.test1_label || "TEST-1";
+    const t2Lbl = state.config.test2_label || "TEST-2";
+    const noteEl = $("#marksFormulaNote");
+
+    if (!state.students.length) {
+      if (noteEl) noteEl.textContent = "Add students in Step 1 first to start entering marks.";
+      container.innerHTML = `<p class="empty-note">No students yet. Go to <strong>1. Add &amp; Upload</strong> to add students or load sample data.</p>`;
+      return;
+    }
+
+    const filtered = getFilteredStudentsForMarks();
+    if (activeTab === "merit") {
+      if (noteEl) noteEl.textContent = "Live class statistics, subject averages, house points & merit ranking.";
+      renderMeritListView(container, filtered);
+      return;
+    }
+
+    if (!filtered.length) {
+      container.innerHTML = `<p class="empty-note">No students match the search/class filter.</p>`;
+      return;
+    }
+
+    if (activeTab === "cocurr") {
+      if (noteEl) noteEl.textContent = "Enter Co-Scholastic grades (GK, ART, SUPW, M.SC), Attendance, Height, Weight & Remarks.";
+      renderCoCurrSpreadsheet(container, filtered);
+      return;
+    }
+
+    if (activeTab === "skills_pe") {
+      if (noteEl) noteEl.textContent = "Edit Skills (English & Hindi) and Personal Evaluation (10 traits ✓ / ✓✓ / ✓✓✓) per student.";
+      renderSkillsPeSpreadsheet(container, filtered);
+      return;
+    }
+
+    const grpDef = SUBJECT_GROUPS.find((g) => g.key === activeTab) || SUBJECT_GROUPS[0];
+    if (noteEl) {
+      noteEl.innerHTML = `Type marks directly (<strong>${esc(t1Lbl)} /20</strong>, <strong>${esc(t2Lbl)} /20</strong>, <strong>Final /80</strong>) or <strong>AB</strong> for absent. Int = (${esc(t1Lbl)}+${esc(t2Lbl)})&divide;2, Tot = Int + Final${grpDef.subjects.length > 1 ? `, Subject = avg of ${grpDef.subjects.length} papers` : ""}. Use <strong>Enter / &uarr; / &darr;</strong> to move down rows.`;
+    }
+    renderMarksSpreadsheet(container, grpDef, filtered);
+  }
+
+  function renderMarksSpreadsheet(container, grpDef, filtered) {
+    const t1Short = (state.config.test1_label || "TEST-1").replace("TEST-", "T");
+    const t2Short = (state.config.test2_label || "TEST-2").replace("TEST-", "T");
+
+    const topHeaders = grpDef.subjects
+      .map((s) => `<th colspan="5">${esc(s.label.toUpperCase())}</th>`)
+      .join("");
+    const subHeaders = grpDef.subjects
+      .map(() => `<th>${esc(t1Short)}/20</th><th>${esc(t2Short)}/20</th><th>Fin/80</th><th>Int/20</th><th>Tot/100</th>`)
+      .join("");
+
+    const rowsHtml = filtered
+      .map(({ stu, idx }) => {
+        const compGrp = (stu.groups || []).find((g) => g.key === grpDef.key) || {
+          rows: [],
+          group_100: 0,
+          grade: "E",
+          point: 8,
+        };
+        let colIdx = 0;
+        const paperCells = grpDef.subjects
+          .map((sub, pIdx) => {
+            const rawEntry = (stu.marks && stu.marks[sub.key]) || { t1: "", t2: "", final: "" };
+            const calcRow = compGrp.rows[pIdx] || { total_20: 0, sub_100: 0 };
+            const inputsHtml = ["t1", "t2", "final"]
+              .map((part) => {
+                const v = rawEntry[part] ?? "";
+                const max = part === "final" ? 80 : 20;
+                const { valid } = validateMarkValue(v, max);
+                const c = colIdx++;
+                return `<td><input type="text" inputmode="decimal" class="mk${valid ? "" : " bad"}" data-stu-idx="${idx}" data-sub="${sub.key}" data-part="${part}" data-col-idx="${c}" value="${esc(v)}" /></td>`;
+              })
+              .join("");
+            return `${inputsHtml}<td class="val-cell" data-out="${sub.key}_int">${calcRow.total_20}</td><td class="tot-cell" data-out="${sub.key}_tot">${calcRow.sub_100}</td>`;
+          })
+          .join("");
+
+        return `
+          <tr data-stu-idx="${idx}">
+            <td>${esc(stu.roll || idx + 1)}</td>
+            <td>${esc(stu.folio || "–")}</td>
+            <td class="sticky-name" title="${esc(stu.name)}">${esc(stu.name)}</td>
+            ${paperCells}
+            <td class="tot-cell" data-out="grp_100">${compGrp.group_100}</td>
+            <td class="grade-cell" data-out="grp_grade">${esc(compGrp.grade)}</td>
+            <td class="val-cell" data-out="grp_pt">${compGrp.point}</td>
+            <td><button type="button" class="btn btn-ghost btn-sm" data-open-card="${idx}">Card</button></td>
+          </tr>`;
+      })
+      .join("");
+
+    container.innerHTML = `
+      <div class="marks-sheet-card">
+        <table class="marks-grid-table">
+          <thead>
+            <tr>
+              <th rowspan="2">Roll</th>
+              <th rowspan="2">Folio</th>
+              <th rowspan="2" class="sticky-name">Student Name</th>
+              ${topHeaders}
+              <th rowspan="2">Subject /100</th>
+              <th rowspan="2">Grade</th>
+              <th rowspan="2">Pt</th>
+              <th rowspan="2">Card</th>
+            </tr>
+            <tr>${subHeaders}</tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function updateMarksGridRow(tr, stuIdx) {
+    const stu = state.students[stuIdx];
+    if (!stu || !tr) return;
+    const grpKey = state.marksTab || "english";
+    const compGrp = (stu.groups || []).find((g) => g.key === grpKey);
+    if (!compGrp) return;
+    for (const r of compGrp.rows) {
+      const intEl = tr.querySelector(`[data-out="${r.key}_int"]`);
+      const totEl = tr.querySelector(`[data-out="${r.key}_tot"]`);
+      if (intEl) intEl.textContent = String(r.total_20);
+      if (totEl) totEl.textContent = String(r.sub_100);
+    }
+    const g100 = tr.querySelector(`[data-out="grp_100"]`);
+    const gGr = tr.querySelector(`[data-out="grp_grade"]`);
+    const gPt = tr.querySelector(`[data-out="grp_pt"]`);
+    if (g100) g100.textContent = String(compGrp.group_100);
+    if (gGr) gGr.textContent = compGrp.grade;
+    if (gPt) gPt.textContent = String(compGrp.point);
+  }
+
+  function renderCoCurrSpreadsheet(container, filtered) {
+    const gradeSelect = (idx, field, val) => `
+      <select class="mk-sel grid-meta-input" data-stu-idx="${idx}" data-field="${field}">
+        ${GRADES_LIST.map((g) => `<option value="${g}"${g === (val || "") ? " selected" : ""}>${g || "—"}</option>`).join("")}
+      </select>`;
+
+    const rowsHtml = filtered
+      .map(
+        ({ stu, idx }) => `
+        <tr data-stu-idx="${idx}">
+          <td>${esc(stu.roll || idx + 1)}</td>
+          <td class="sticky-name" title="${esc(stu.name)}">${esc(stu.name)}</td>
+          <td>${gradeSelect(idx, "gk", stu.gk)}</td>
+          <td>${gradeSelect(idx, "art", stu.art)}</td>
+          <td>${gradeSelect(idx, "supw", stu.supw)}</td>
+          <td>${gradeSelect(idx, "msc", stu.msc)}</td>
+          <td><input type="text" class="mk-txt grid-meta-input" data-stu-idx="${idx}" data-field="att" placeholder="88/103" value="${esc(stu.att)}" /></td>
+          <td><input type="text" class="mk grid-meta-input" data-stu-idx="${idx}" data-field="height" placeholder="cm" value="${esc(stu.height)}" /></td>
+          <td><input type="text" class="mk grid-meta-input" data-stu-idx="${idx}" data-field="weight" placeholder="kg" value="${esc(stu.weight)}" /></td>
+          <td><input type="text" class="mk-wide grid-meta-input" data-stu-idx="${idx}" data-field="remarks" value="${esc(stu.remarks)}" /></td>
+          <td><button type="button" class="btn btn-ghost btn-sm" data-suggest-row="${idx}">Auto</button></td>
+        </tr>`
+      )
+      .join("");
+
+    container.innerHTML = `
+      <div class="marks-sheet-card">
+        <table class="marks-grid-table">
+          <thead>
+            <tr>
+              <th>Roll</th><th class="sticky-name">Student Name</th>
+              <th>GK</th><th>ART</th><th>SUPW</th><th>M.SC</th>
+              <th>ATT</th><th>Height</th><th>Weight</th><th>Remarks</th><th>Suggest</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderSkillsPeSpreadsheet(container, filtered) {
+    if (!filtered.some((x) => x.idx === state.selectedIndex)) {
+      state.selectedIndex = filtered[0].idx;
+    }
+    const stu = state.students[state.selectedIndex];
+    const idx = state.selectedIndex;
+
+    const studentOptions = filtered
+      .map(({ stu: s, idx: i }) => `<option value="${i}"${i === idx ? " selected" : ""}>${esc(s.folio || i + 1)} — ${esc(s.name)} (${s.marks_percent}%)</option>`)
+      .join("");
+
+    const peRows = (stu.personal_eval || [])
+      .map(
+        (pe, pIdx) => `
+        <tr>
+          <td class="left">${esc(pe.trait)}</td>
+          <td>
+            <select class="mk-sel grid-pe-sel" data-stu-idx="${idx}" data-pe-idx="${pIdx}">
+              ${TICKS_LIST.map(([v, lbl]) => `<option value="${v}"${Number(pe.ticks) === v ? " selected" : ""}>${lbl}</option>`).join("")}
+            </select>
+          </td>
+        </tr>`
+      )
+      .join("");
+
+    const skRows = (stu.skills || [])
+      .map(
+        (sk, sIdx) => `
+        <tr>
+          <td class="left">${esc(sk.skill)}</td>
+          <td>
+            <select class="mk-sel grid-sk-sel" data-stu-idx="${idx}" data-sk-idx="${sIdx}" data-lang="english">
+              ${GRADES_LIST.map((g) => `<option value="${g}"${g === sk.english ? " selected" : ""}>${g || "—"}</option>`).join("")}
+            </select>
+          </td>
+          <td>
+            <select class="mk-sel grid-sk-sel" data-stu-idx="${idx}" data-sk-idx="${sIdx}" data-lang="hindi">
+              ${GRADES_LIST.map((g) => `<option value="${g}"${g === sk.hindi ? " selected" : ""}>${g || "—"}</option>`).join("")}
+            </select>
+          </td>
+        </tr>`
+      )
+      .join("");
+
+    container.innerHTML = `
+      <div class="marks-filter-bar" style="margin-bottom:0.8rem;">
+        <div class="marks-filter-inputs">
+          <select id="skillsPeStudentPick" style="width:100%;">${studentOptions}</select>
+        </div>
+        <div class="marks-head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-grid-pe-auto="${idx}">Auto-Sync PE</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-grid-sk-auto="${idx}">Auto-Sync Skills</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-open-card="${idx}">Preview Card</button>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="marks-sheet-card">
+          <table class="marks-grid-table">
+            <thead><tr><th class="left">Skills (${stu.skills_manual ? "Manual" : "Auto"})</th><th>English</th><th>Hindi</th></tr></thead>
+            <tbody>${skRows}</tbody>
+          </table>
+        </div>
+        <div class="marks-sheet-card">
+          <table class="marks-grid-table">
+            <thead><tr><th class="left">Personal Evaluation (${stu.personal_eval_manual ? "Manual" : "Auto"})</th><th>Ticks</th></tr></thead>
+            <tbody>${peRows}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  function renderMeritListView(container, filtered) {
+    const list = filtered.map((x) => x);
+    const n = list.length || 1;
+    const avgPct = Math.round((list.reduce((a, { stu }) => a + (stu.marks_percent || 0), 0) / n) * 10) / 10;
+    const topPct = list.reduce((m, { stu }) => Math.max(m, stu.marks_percent || 0), 0);
+    const passed = list.filter(({ stu }) => !["D", "E"].includes(stu.overall_grade)).length;
+
+    const ranked = [...list].sort((a, b) => (b.stu.marks_percent || 0) - (a.stu.marks_percent || 0) || (a.stu.total_points || 99) - (b.stu.total_points || 99));
+
+    const subjAvgCards = SUBJECT_GROUPS.map((g) => {
+      const sum = list.reduce((acc, { stu }) => {
+        const found = (stu.groups || []).find((x) => x.key === g.key);
+        return acc + (found ? found.group_100 : 0);
+      }, 0);
+      const label = g.title || g.subjects.map((s) => s.label).join(" & ");
+      return `<div class="merit-stat-card">${esc(label)}<b>${Math.round((sum / n) * 10) / 10}</b></div>`;
+    }).join("");
+
+    const houses = {};
+    for (const { stu } of list) {
+      const h = (stu.house || "UNASSIGNED").toUpperCase();
+      if (!houses[h]) houses[h] = { count: 0, pts: 0, pctSum: 0 };
+      houses[h].count += 1;
+      houses[h].pts += stu.total_points || 0;
+      houses[h].pctSum += stu.marks_percent || 0;
+    }
+
+    const houseRows = Object.entries(houses)
+      .sort((a, b) => a[1].pts / a[1].count - b[1].pts / b[1].count)
+      .map(([h, d]) => `<tr><td class="left">${esc(h)}</td><td>${d.count}</td><td>${d.pts}</td><td>${Math.round((d.pctSum / d.count) * 10) / 10}%</td></tr>`)
+      .join("");
+
+    const meritRows = ranked
+      .map(({ stu, idx }, rIdx) => {
+        const isFail = ["D", "E"].includes(stu.overall_grade);
+        return `
+          <tr>
+            <td>${rIdx + 1}</td>
+            <td>${esc(stu.folio || "–")}</td>
+            <td class="sticky-name">${esc(stu.name)}</td>
+            <td>${esc(stu.std || "–")}</td>
+            <td>${esc(stu.house || "–")}</td>
+            <td>${esc(stu.att || "–")}</td>
+            <td class="tot-cell">${stu.marks_percent}%</td>
+            <td class="${isFail ? "status-np" : "status-ok"}">${esc(stu.overall_grade_point)}</td>
+            <td><button type="button" class="btn btn-ghost btn-sm" data-open-card="${idx}">Card</button></td>
+          </tr>`;
+      })
+      .join("");
+
+    container.innerHTML = `
+      <div class="merit-stats-grid">
+        <div class="merit-stat-card">Students<b>${list.length}</b></div>
+        <div class="merit-stat-card">Grade C2+ / Pass<b class="status-ok">${passed}</b></div>
+        <div class="merit-stat-card">Class Average %<b>${avgPct}%</b></div>
+        <div class="merit-stat-card">Highest %<b>${topPct}%</b></div>
+      </div>
+
+      <h3 class="merit-section-title">Subject Averages (out of 100)</h3>
+      <div class="merit-stats-grid">${subjAvgCards}</div>
+
+      <h3 class="merit-section-title">House Summary</h3>
+      <div class="marks-sheet-card" style="margin-bottom:0.9rem;">
+        <table class="marks-grid-table">
+          <thead><tr><th class="left">House</th><th>Students</th><th>Total Points</th><th>Avg %</th></tr></thead>
+          <tbody>${houseRows}</tbody>
+        </table>
+      </div>
+
+      <h3 class="merit-section-title">Merit List</h3>
+      <div class="marks-sheet-card">
+        <table class="marks-grid-table">
+          <thead>
+            <tr><th>Rank</th><th>Folio</th><th class="sticky-name">Student Name</th><th>Std</th><th>House</th><th>Att</th><th>Marks %</th><th>Grade - Pt</th><th>Card</th></tr>
+          </thead>
+          <tbody>${meritRows}</tbody>
+        </table>
+      </div>`;
+  }
+
   function renderEditor() {
     const body = $("#studentEditorBody");
     const isSubject = state.editMode === "subject";
@@ -472,7 +1078,7 @@
     $$(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.editMode === state.editMode));
 
     if (!state.students.length) {
-      body.innerHTML = `<p class="empty-note">Upload a file/photo or click <strong>Load Sample</strong> to edit student marks.</p>`;
+      body.innerHTML = `<p class="empty-note">Add a student using the form or upload a file to edit details &amp; marks.</p>`;
       return;
     }
     if (isSubject) {
@@ -491,7 +1097,7 @@
     let markRows = "";
     for (const grp of SUBJECT_GROUPS) {
       for (const sub of grp.subjects) {
-        const entry = (stu.marks && stu.marks[sub.key]) || { t1: 0, t2: 0, final: 0 };
+        const entry = (stu.marks && stu.marks[sub.key]) || { t1: "", t2: "", final: "" };
         markRows += `
           <tr>
             <td>${esc(sub.label)}</td>
@@ -509,13 +1115,23 @@
         <td><input type="text" data-skill-idx="${sIdx}" data-lang="hindi" class="skill-input" value="${esc(sk.hindi)}" /></td>
       </tr>`).join("");
 
+    const peRows = (stu.personal_eval || []).map((pe, pIdx) => `
+      <tr>
+        <td>${esc(pe.trait)}</td>
+        <td>
+          <select class="pe-tick-input" data-pe-idx="${pIdx}">
+            ${TICKS_LIST.map(([v, lbl]) => `<option value="${v}"${Number(pe.ticks) === v ? " selected" : ""}>${lbl}</option>`).join("")}
+          </select>
+        </td>
+      </tr>`).join("");
+
     body.innerHTML = `
       <div class="meta-edit-grid">
         <div class="field"><label>Name</label><input type="text" class="meta-input" data-field="name" value="${esc(stu.name)}" /></div>
-        <div class="field"><label>Folio No.</label><input type="text" class="meta-input" data-field="folio" value="${esc(stu.folio)}" /></div>
+        <div class="field"><label>Roll / Folio</label><div style="display:flex;gap:0.4rem;"><input type="number" class="meta-input" data-field="roll" placeholder="Roll" value="${esc(stu.roll)}" /><input type="text" class="meta-input" data-field="folio" placeholder="Folio" value="${esc(stu.folio)}" /></div></div>
         <div class="field"><label>Std</label><input type="text" class="meta-input" data-field="std" value="${esc(stu.std)}" /></div>
         <div class="field"><label>House</label><input type="text" class="meta-input" data-field="house" value="${esc(stu.house)}" /></div>
-        <div class="field"><label>DOB</label><input type="text" class="meta-input" data-field="dob" value="${esc(stu.dob)}" /></div>
+        <div class="field"><label>DOB</label><input type="text" class="meta-input" data-field="dob" placeholder="DD/MM/YYYY" value="${esc(stu.dob)}" /></div>
         <div class="field"><label>Father's Name</label><input type="text" class="meta-input" data-field="father_name" value="${esc(stu.father_name)}" /></div>
         <div class="field"><label>Mother's Name</label><input type="text" class="meta-input" data-field="mother_name" value="${esc(stu.mother_name)}" /></div>
         <div class="field"><label>GK (Manual)</label><input type="text" class="meta-input" data-field="gk" placeholder="A1 / A2" value="${esc(stu.gk)}" /></div>
@@ -543,6 +1159,21 @@
           </table>
           <div style="margin-top:0.5rem;display:flex;justify-content:flex-end;">
             <button type="button" id="btnResetSkillsAuto" class="btn btn-ghost btn-sm">Auto-Sync from Marks</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="skills-details">
+        <summary>Personal Evaluation (${stu.personal_eval_manual ? "Manual" : "Auto from Marks %"})</summary>
+        <div style="margin-top:0.6rem;">
+          <table class="marks-edit-table">
+            <thead>
+              <tr><th>Trait</th><th>Ticks</th></tr>
+            </thead>
+            <tbody>${peRows}</tbody>
+          </table>
+          <div style="margin-top:0.5rem;display:flex;justify-content:flex-end;">
+            <button type="button" id="btnResetPeAuto" class="btn btn-ghost btn-sm">Auto-Sync PE from Marks</button>
           </div>
         </div>
       </details>
@@ -605,7 +1236,7 @@
       const compGrp = (stu.groups || []).find((g) => g.key === grpDef.key);
       const grpBadgeText = compGrp ? `${compGrp.group_100}% (${compGrp.grade})` : "0%";
       const subRows = grpDef.subjects.map((sub) => {
-        const entry = (stu.marks && stu.marks[sub.key]) || { t1: 0, t2: 0, final: 0 };
+        const entry = (stu.marks && stu.marks[sub.key]) || { t1: "", t2: "", final: "" };
         return `
           <tr>
             <td style="font-weight:600;">${esc(sub.label)}</td>
@@ -639,17 +1270,31 @@
   function setStep(step) {
     state.activeStep = step;
     $$(".step-pill, .mob-nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.step === step));
+    const root = $("#workspaceRoot");
+    if (root) root.classList.toggle("is-marks-step", step === "marks");
+
     const isDesk = window.innerWidth >= 1024;
+    if (step === "marks") {
+      $("#panel-upload").classList.remove("active");
+      $("#panel-edit").classList.remove("active");
+      $("#panel-preview").classList.remove("active");
+      $("#panel-marks").classList.add("active");
+      renderMarksWorkspace();
+      return;
+    }
+
+    $("#panel-marks").classList.remove("active");
     if (isDesk && step === "preview") {
       $("#panel-upload").classList.remove("active");
       $("#panel-edit").classList.add("active");
       $("#panel-preview").classList.add("active");
+      fitMarksheetToScreen();
       return;
     }
     $("#panel-upload").classList.toggle("active", step === "upload");
     $("#panel-edit").classList.toggle("active", step === "edit");
     $("#panel-preview").classList.toggle("active", step === "preview");
-    if (step === "preview") {
+    if (step === "preview" || isDesk) {
       fitMarksheetToScreen();
     }
   }
@@ -755,6 +1400,32 @@
     }
   }
 
+  function applyExamTerm(term) {
+    state.config.exam_term = term;
+    if (term === "annual") {
+      state.config.test1_label = "TEST-3";
+      state.config.test2_label = "TEST-4";
+      if (state.config.exam_title.includes("HALF YEARLY")) {
+        state.config.exam_title = state.config.exam_title.replace("HALF YEARLY", "ANNUAL");
+        $("#cfgExamTitle").value = state.config.exam_title;
+      }
+    } else {
+      state.config.test1_label = "TEST-1";
+      state.config.test2_label = "TEST-2";
+      if (state.config.exam_title.includes("ANNUAL")) {
+        state.config.exam_title = state.config.exam_title.replace("ANNUAL", "HALF YEARLY");
+        $("#cfgExamTitle").value = state.config.exam_title;
+      }
+    }
+    $("#cfgExamTerm").value = term;
+    if ($("#marksExamTermQuick")) $("#marksExamTermQuick").value = term;
+    saveConfig();
+    renderAddQuickMarksTable();
+    renderEditor();
+    if (state.activeStep === "marks") renderMarksWorkspace();
+    renderPreview();
+  }
+
   function applyLoadedStudents(list, msg) {
     state.students = list;
     state.selectedIndex = 0;
@@ -792,8 +1463,268 @@
     }
   }
 
+  function addStudentFromForm(goToMarks = false) {
+    const stu = collectStudentFromAddForm();
+    if (!stu) return;
+    state.students.push(stu);
+    state.selectedIndex = state.students.length - 1;
+    resetAddStudentForm(true);
+    renderAll();
+    showToast(`Added ${stu.name}.`);
+    if (goToMarks) {
+      setStep("marks");
+    }
+  }
+
   function bindEvents() {
     $$(".step-pill, .mob-nav-btn").forEach((b) => b.addEventListener("click", () => setStep(b.dataset.step)));
+
+    // Starting Teacher Form listeners
+    const addForm = $("#teacherAddForm");
+    if (addForm) {
+      addForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        addStudentFromForm(false);
+      });
+    }
+    $("#btnFormAddAndMarks")?.addEventListener("click", () => addStudentFromForm(true));
+    $("#btnFormReset")?.addEventListener("click", () => {
+      resetAddStudentForm(false);
+      showToast("Form cleared.");
+    });
+    $("#btnAddSuggestRemark")?.addEventListener("click", () => {
+      const name = ($("#addName")?.value || "").trim();
+      let sum = 0, cnt = 0;
+      SUBJECT_GROUPS.forEach((grp) => {
+        const vals = grp.subjects.map((sub) => {
+          const t1 = parseMarkToken($(`.add-qm-in[data-sub="${sub.key}"][data-part="t1"]`)?.value)[0];
+          const t2 = parseMarkToken($(`.add-qm-in[data-sub="${sub.key}"][data-part="t2"]`)?.value)[0];
+          const fin = parseMarkToken($(`.add-qm-in[data-sub="${sub.key}"][data-part="final"]`)?.value)[0];
+          return roundHalfUp((t1 + t2) / 2) + roundHalfUp(fin);
+        });
+        const g = roundHalfUp(vals.reduce((a, b) => a + b, 0) / vals.length);
+        sum += g;
+        cnt += 1;
+      });
+      const pct = cnt ? roundHalfUp(sum / cnt) : 75;
+      if ($("#addRemarks")) $("#addRemarks").value = suggestRemarkForStudent(name, pct || 75);
+    });
+
+    $("#addPeGrid")?.addEventListener("change", () => {
+      if ($("#addPeAuto")) $("#addPeAuto").checked = false;
+    });
+    $("#addSkillsGrid")?.addEventListener("change", () => {
+      if ($("#addSkillsAuto")) $("#addSkillsAuto").checked = false;
+    });
+    $$("[data-pe-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.pePreset;
+        $$(".add-pe-sel").forEach((s) => (s.value = val));
+        if ($("#addPeAuto")) $("#addPeAuto").checked = false;
+      });
+    });
+
+    $("#addedRosterChips")?.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-roster-idx]");
+      if (!chip) return;
+      state.selectedIndex = Number(chip.dataset.rosterIdx) || 0;
+      renderAll();
+    });
+    $("#btnGoMarksFromRoster")?.addEventListener("click", () => setStep("marks"));
+    $("#btnClearAllStudents")?.addEventListener("click", (e) => {
+      if (!state.clearRosterArmed) {
+        state.clearRosterArmed = true;
+        e.target.textContent = "Click again to clear";
+        setTimeout(() => {
+          state.clearRosterArmed = false;
+          if ($("#btnClearAllStudents")) $("#btnClearAllStudents").textContent = "Clear All";
+        }, 3000);
+        return;
+      }
+      state.clearRosterArmed = false;
+      e.target.textContent = "Clear All";
+      state.students = [];
+      state.selectedIndex = 0;
+      renderAll();
+      showToast("Cleared all students.");
+    });
+
+    // Dedicated Marks Entry UI listeners
+    $("#marksTabPills")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-marks-tab]");
+      if (!btn) return;
+      state.marksTab = btn.dataset.marksTab;
+      try {
+        localStorage.setItem("bhs_marks_tab", state.marksTab);
+      } catch (_) {}
+      renderMarksWorkspace();
+    });
+
+    $("#marksExamTermQuick")?.addEventListener("change", (e) => applyExamTerm(e.target.value));
+    $("#marksSearchInput")?.addEventListener("input", (e) => {
+      state.marksSearchQuery = e.target.value;
+      renderMarksWorkspace();
+    });
+    $("#marksClassFilter")?.addEventListener("change", (e) => {
+      state.marksClassFilter = e.target.value;
+      renderMarksWorkspace();
+    });
+    $("#btnMarksAddStudent")?.addEventListener("click", () => {
+      setStep("upload");
+      setTimeout(() => $("#addName")?.focus(), 50);
+    });
+    $("#btnMarksGoPreview")?.addEventListener("click", () => setStep("preview"));
+    $("#btnOpenMarksSheet")?.addEventListener("click", () => setStep("marks"));
+
+    const marksGrid = $("#marksGridContainer");
+    if (marksGrid) {
+      marksGrid.addEventListener("focusin", (e) => {
+        if (e.target.classList.contains("mk")) e.target.select();
+      });
+
+      marksGrid.addEventListener("keydown", (e) => {
+        if (!e.target.classList.contains("mk")) return;
+        if (e.key !== "Enter" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const tr = e.target.closest("tr");
+        const col = e.target.dataset.colIdx;
+        const targetRow = e.key === "ArrowUp" ? tr?.previousElementSibling : tr?.nextElementSibling;
+        const nextInput = targetRow?.querySelector(`input.mk[data-col-idx="${col}"]`);
+        if (nextInput) nextInput.focus();
+      });
+
+      marksGrid.addEventListener("input", (e) => {
+        const t = e.target;
+        if (t.classList.contains("mk")) {
+          const sIdx = Number(t.dataset.stuIdx);
+          const stu = state.students[sIdx];
+          if (!stu) return;
+          const part = t.dataset.part;
+          const max = part === "final" ? 80 : 20;
+          const { valid, store } = validateMarkValue(t.value, max);
+          t.classList.toggle("bad", !valid);
+          if (!valid) return;
+          stu.marks = stu.marks || createBlankMarks();
+          stu.marks[t.dataset.sub] = stu.marks[t.dataset.sub] || { t1: "", t2: "", final: "" };
+          stu.marks[t.dataset.sub][part] = store;
+          state.students[sIdx] = recomputeStudent(stu);
+          state.selectedIndex = sIdx;
+          saveStudents();
+          updateMarksGridRow(t.closest("tr"), sIdx);
+          renderSelector();
+          renderPreview();
+          return;
+        }
+        if (t.classList.contains("grid-meta-input") && t.tagName === "INPUT") {
+          const sIdx = Number(t.dataset.stuIdx);
+          const stu = state.students[sIdx];
+          if (!stu) return;
+          stu[t.dataset.field] = t.value;
+          state.students[sIdx] = recomputeStudent(stu);
+          state.selectedIndex = sIdx;
+          saveStudents();
+          renderSelector();
+          renderPreview();
+        }
+      });
+
+      marksGrid.addEventListener("change", (e) => {
+        const t = e.target;
+        if (t.id === "skillsPeStudentPick") {
+          state.selectedIndex = Number(t.value) || 0;
+          renderMarksWorkspace();
+          renderSelector();
+          renderPreview();
+          return;
+        }
+        if (t.classList.contains("grid-meta-input") && t.tagName === "SELECT") {
+          const sIdx = Number(t.dataset.stuIdx);
+          const stu = state.students[sIdx];
+          if (!stu) return;
+          stu[t.dataset.field] = t.value;
+          state.students[sIdx] = recomputeStudent(stu);
+          state.selectedIndex = sIdx;
+          saveStudents();
+          renderSelector();
+          renderPreview();
+          return;
+        }
+        if (t.classList.contains("grid-pe-sel")) {
+          const sIdx = Number(t.dataset.stuIdx);
+          const pIdx = Number(t.dataset.peIdx);
+          const stu = state.students[sIdx];
+          if (!stu || !stu.personal_eval?.[pIdx]) return;
+          stu.personal_eval_manual = true;
+          stu.personal_eval[pIdx].ticks = Number(t.value) || 0;
+          state.students[sIdx] = recomputeStudent(stu);
+          saveStudents();
+          renderMarksWorkspace();
+          renderPreview();
+          return;
+        }
+        if (t.classList.contains("grid-sk-sel")) {
+          const sIdx = Number(t.dataset.stuIdx);
+          const skIdx = Number(t.dataset.skIdx);
+          const stu = state.students[sIdx];
+          if (!stu || !stu.skills?.[skIdx]) return;
+          stu.skills_manual = true;
+          stu.skills[skIdx][t.dataset.lang] = t.value;
+          state.students[sIdx] = recomputeStudent(stu);
+          saveStudents();
+          renderMarksWorkspace();
+          renderPreview();
+        }
+      });
+
+      marksGrid.addEventListener("click", (e) => {
+        const cardBtn = e.target.closest("[data-open-card]");
+        if (cardBtn) {
+          state.selectedIndex = Number(cardBtn.dataset.openCard) || 0;
+          renderSelector();
+          renderEditor();
+          renderPreview();
+          setStep("preview");
+          return;
+        }
+        const sugBtn = e.target.closest("[data-suggest-row]");
+        if (sugBtn) {
+          const sIdx = Number(sugBtn.dataset.suggestRow);
+          const stu = state.students[sIdx];
+          if (!stu) return;
+          stu.remarks = suggestRemarkForStudent(stu.name, stu.marks_percent);
+          state.students[sIdx] = recomputeStudent(stu);
+          saveStudents();
+          renderMarksWorkspace();
+          renderPreview();
+          return;
+        }
+        const peAutoBtn = e.target.closest("[data-grid-pe-auto]");
+        if (peAutoBtn) {
+          const sIdx = Number(peAutoBtn.dataset.gridPeAuto);
+          const stu = state.students[sIdx];
+          if (!stu) return;
+          stu.personal_eval_manual = false;
+          state.students[sIdx] = recomputeStudent(stu);
+          saveStudents();
+          renderMarksWorkspace();
+          renderPreview();
+          showToast("Personal evaluation synced from marks %.");
+          return;
+        }
+        const skAutoBtn = e.target.closest("[data-grid-sk-auto]");
+        if (skAutoBtn) {
+          const sIdx = Number(skAutoBtn.dataset.gridSkAuto);
+          const stu = state.students[sIdx];
+          if (!stu) return;
+          stu.skills_manual = false;
+          state.students[sIdx] = recomputeStudent(stu);
+          saveStudents();
+          renderMarksWorkspace();
+          renderPreview();
+          showToast("Skills synced from English & Hindi marks.");
+        }
+      });
+    }
 
     const drop = $("#dropZone");
     const fileIn = $("#fileInput");
@@ -854,28 +1785,7 @@
     });
 
     // Exam term preset (Half Yearly TEST-1/2 vs Final TEST-3/4)
-    $("#cfgExamTerm").addEventListener("change", (e) => {
-      const term = e.target.value;
-      state.config.exam_term = term;
-      if (term === "annual") {
-        state.config.test1_label = "TEST-3";
-        state.config.test2_label = "TEST-4";
-        if (state.config.exam_title.includes("HALF YEARLY")) {
-          state.config.exam_title = state.config.exam_title.replace("HALF YEARLY", "ANNUAL");
-          $("#cfgExamTitle").value = state.config.exam_title;
-        }
-      } else {
-        state.config.test1_label = "TEST-1";
-        state.config.test2_label = "TEST-2";
-        if (state.config.exam_title.includes("ANNUAL")) {
-          state.config.exam_title = state.config.exam_title.replace("ANNUAL", "HALF YEARLY");
-          $("#cfgExamTitle").value = state.config.exam_title;
-        }
-      }
-      saveConfig();
-      renderEditor();
-      renderPreview();
-    });
+    $("#cfgExamTerm").addEventListener("change", (e) => applyExamTerm(e.target.value));
 
     // Edit Mode & Subject Group Pill listeners
     $$(".mode-btn").forEach((btn) => {
@@ -915,11 +1825,12 @@
         const stu = state.students[sIdx];
         if (!stu) return;
         stu.marks = stu.marks || {};
-        stu.marks[t.dataset.sub] = stu.marks[t.dataset.sub] || { t1: 0, t2: 0, final: 0 };
+        stu.marks[t.dataset.sub] = stu.marks[t.dataset.sub] || { t1: "", t2: "", final: "" };
         stu.marks[t.dataset.sub][t.dataset.part] = t.value;
         const updated = recomputeStudent(stu);
         state.students[sIdx] = updated;
         state.selectedIndex = sIdx;
+        saveStudents();
         const grpBadge = $(`#grpTot_${sIdx}`);
         const compGrp = (updated.groups || []).find((g) => g.key === (state.selectedGroup || "english"));
         if (grpBadge && compGrp) grpBadge.textContent = `${compGrp.group_100}% (${compGrp.grade})`;
@@ -936,6 +1847,7 @@
         stu[t.dataset.field] = t.value;
         state.students[sIdx] = recomputeStudent(stu);
         state.selectedIndex = sIdx;
+        saveStudents();
         renderSelector();
         renderPreview();
         return;
@@ -946,15 +1858,18 @@
       if (t.classList.contains("meta-input")) {
         stu[t.dataset.field] = t.value;
         state.students[state.selectedIndex] = recomputeStudent(stu);
+        saveStudents();
         renderClassFilterOptions();
+        renderAddedRosterBar();
         renderSelector();
         renderPreview();
       } else if (t.classList.contains("mark-input")) {
         stu.marks = stu.marks || {};
-        stu.marks[t.dataset.sub] = stu.marks[t.dataset.sub] || { t1: 0, t2: 0, final: 0 };
+        stu.marks[t.dataset.sub] = stu.marks[t.dataset.sub] || { t1: "", t2: "", final: "" };
         stu.marks[t.dataset.sub][t.dataset.part] = t.value;
         const updated = recomputeStudent(stu);
         state.students[state.selectedIndex] = updated;
+        saveStudents();
         const pctEl = $("#stuLivePct");
         if (pctEl) pctEl.textContent = `${updated.marks_percent}%`;
         // Sync auto-updated skills inputs if not manually overridden
@@ -973,8 +1888,24 @@
           stu.skills[skIdx][t.dataset.lang] = t.value.toUpperCase();
         }
         state.students[state.selectedIndex] = recomputeStudent(stu);
+        saveStudents();
         renderPreview();
       }
+    });
+
+    $("#studentEditorBody").addEventListener("change", (e) => {
+      const t = e.target;
+      if (!t.classList.contains("pe-tick-input")) return;
+      const stu = state.students[state.selectedIndex];
+      if (!stu) return;
+      const pIdx = Number(t.dataset.peIdx);
+      stu.personal_eval_manual = true;
+      if (stu.personal_eval && stu.personal_eval[pIdx]) {
+        stu.personal_eval[pIdx].ticks = Number(t.value) || 0;
+      }
+      state.students[state.selectedIndex] = recomputeStudent(stu);
+      saveStudents();
+      renderPreview();
     });
 
     $("#studentEditorBody").addEventListener("click", (e) => {
@@ -986,18 +1917,21 @@
         if (!stu) return;
         stu.skills_manual = false;
         state.students[state.selectedIndex] = recomputeStudent(stu);
-        renderEditor();
-        renderPreview();
+        renderAll();
         showToast("Skills synced automatically from English & Hindi marks.");
+      } else if (e.target.id === "btnResetPeAuto") {
+        const stu = state.students[state.selectedIndex];
+        if (!stu) return;
+        stu.personal_eval_manual = false;
+        state.students[state.selectedIndex] = recomputeStudent(stu);
+        renderAll();
+        showToast("Personal evaluation synced automatically from marks %.");
       }
     });
 
     $("#btnAddStudent").addEventListener("click", () => {
-      const blankMarks = {};
-      for (const grp of SUBJECT_GROUPS) {
-        for (const sub of grp.subjects) blankMarks[sub.key] = { t1: 15, t2: 15, final: 60 };
-      }
       state.students.push(recomputeStudent({
+        roll: state.students.length + 1,
         name: `STUDENT ${state.students.length + 1}`,
         folio: String(687 + state.students.length),
         std: "VII",
@@ -1007,7 +1941,7 @@
         mother_name: "",
         gk: "", art: "A1", supw: "A1", att: "", msc: "", height: "", weight: "",
         remarks: "",
-        marks: blankMarks,
+        marks: createBlankMarks(),
       }));
       state.selectedIndex = state.students.length - 1;
       renderAll();
@@ -1017,12 +1951,14 @@
     // Switcher & Export
     $("#studentSelect").addEventListener("change", (e) => {
       state.selectedIndex = Number(e.target.value) || 0;
+      renderAddedRosterBar();
       renderEditor();
       renderPreview();
     });
     $("#btnPrevStudent").addEventListener("click", () => {
       if (!state.students.length) return;
       state.selectedIndex = (state.selectedIndex - 1 + state.students.length) % state.students.length;
+      renderAddedRosterBar();
       renderSelector();
       renderEditor();
       renderPreview();
@@ -1030,6 +1966,7 @@
     $("#btnNextStudent").addEventListener("click", () => {
       if (!state.students.length) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.students.length;
+      renderAddedRosterBar();
       renderSelector();
       renderEditor();
       renderPreview();
@@ -1054,6 +1991,8 @@
   }
 
   loadConfig();
+  loadStudents();
+  initAddStudentForm();
   bindEvents();
   window.addEventListener("resize", fitMarksheetToScreen);
   renderAll();
